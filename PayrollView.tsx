@@ -310,6 +310,18 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ clients }) => {
           totalRow.getCell(16).value = totals.net || 0;
           totalRow.commit();
 
+          // 金額欄若寬度不足，Excel 會顯示「####」；依實際金額位數加寬（只加寬，不縮小範本欄寬）
+          for (let c = 7; c <= 16; c++) {
+              let maxChars = 0;
+              for (let r = 2; r <= totalR; r++) {
+                  const v = ws.getRow(r).getCell(c).value;
+                  if (typeof v === 'number') maxChars = Math.max(maxChars, Math.round(Math.abs(v)).toLocaleString('en-US').length + 2);
+              }
+              const column = ws.getColumn(c);
+              const needed = Math.ceil(maxChars * 1.25) + 1;
+              if (maxChars && needed > (column.width || 0)) column.width = needed;
+          }
+
           const rawSheet=workbook.addWorksheet('舊紀錄核對');
           rawSheet.addRow(['文件','員工','月份','核對說明',...amountFields.map(k=>labels[k])]);
           payroll.legacy.filter(r=>r.month===selectedYear+'-'+selectedMonth).forEach(r=>rawSheet.addRow([r.id,r.employeeId,r.month,legacyIssues(r,payroll.legacy,payroll.employees).join('；')||'舊制保存值，狀態未知',...amountFields.map(k=>(r as any)[k]??'缺少')]));

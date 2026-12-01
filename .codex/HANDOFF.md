@@ -127,6 +127,12 @@
 - 驗證：單元測試 153/153 通過（含已寄送標記的案例），四套畫面測試通過，兩項建置與 `git diff --check` 也通過。另做型別檢查，只有一個修改前就有的 vite 設定錯誤，沒有新增錯誤。
 - 新格式單的「已寄送標記」（2026-11-10）：比照舊格式的 `isEmailSent`，薪資單也可以有 `isEmailSent: true`，代表已寄出、但平台沒有寄送紀錄可查。後端的 `mailStatus` 和 `monthMailStatus` 會回傳 UNTRACKED，畫面顯示「已寄送」並鎖定；`send` 會拒絕，連重試也一樣；直接保存也會拒絕，仍可以「建立更正」，更正後的新單是待寄。這個標記只能由資料維護寫入，`saveSlip` 一律不保存它。依使用者要求，已替 016（`730d53ce…`）和 022（`dce48364…`）的 2026-09 單寫入標記，revision 都維持 3；沒有建立任何 mail 或 payrollDispatch，所以沒有寄信。修改前的內容已備份在本機暫存區。
 
+## 每月薪資總表 Excel「亂碼」修正（2026-12-01，已推送，前端由既有整合部署；尚未以正式資料驗收）
+
+- 現象：匯出的薪資總表有幾格顯示亂碼。已用範本與 ExcelJS 4.4.0 重現，在本機 Excel 開啟確認是金額欄寬不足時 Excel 顯示的「####」，不是編碼問題（範本字型名稱與文字都是正常 UTF-8）。最明顯的是「其他減項」（範本欄寬約 7 字元，五位數以上扣款即溢出），金額大時其他金額欄與合計列也會發生。
+- 修正：`PayrollView.tsx` 的 `handleExportEmployerExcel` 在填完合計列後，依第 7–16 欄實際金額位數加寬欄位；只加寬、不縮小範本欄寬，內容與數字格式不變。
+- 驗證：模擬資料（含七位數合計）匯出後以 Excel 讀回，全部金額格正常顯示、無「####」；根目錄 `npm.cmd run build` 通過。未用正式資料匯出驗證。只需部署前端，Functions 與 Rules 無變更。
+
 ## 相關檔案
 
 `functions/src/payrollDomain.ts`、`functions/src/payroll.ts`、`usePayrollPresentation.ts`、`PayrollView.tsx`、`payrollDisplay.ts`、`tests/payroll-display.test.cjs`、`tests/payroll-regression.test.cjs`、`tests/payroll-workflow-ui.test.cjs`、`tests/payroll-fixes-ui.test.cjs`、`tests/payroll-layout.test.cjs`、`tests/README.md`。Firestore Rules 與既有資料未修改。
