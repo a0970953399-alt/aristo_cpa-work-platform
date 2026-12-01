@@ -292,7 +292,7 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ clients }) => {
               row.getCell(15).value = otherDed || "";
               row.getCell(16).value = netPay || 0;
               row.getCell(17).value = emp.bankAccount || "";
-              row.getCell(18).value = [remarkStr,emp.slip ? emp.slip.revision===0 ? '固定薪資自動帶入；尚未保存或寄送，變動加扣項需另行填寫' : emp.slip.periodStart+'～'+emp.slip.periodEnd+'／'+emp.slip.id+'／v'+emp.slip.revision : '舊制保存值，狀態未知'].join('；');
+              row.getCell(18).value = remarkStr;
               row.commit();
           });
 
@@ -322,12 +322,6 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ clients }) => {
               if (maxChars && needed > (column.width || 0)) column.width = needed;
           }
 
-          const rawSheet=workbook.addWorksheet('舊紀錄核對');
-          rawSheet.addRow(['文件','員工','月份','核對說明',...amountFields.map(k=>labels[k])]);
-          payroll.legacy.filter(r=>r.month===selectedYear+'-'+selectedMonth).forEach(r=>rawSheet.addRow([r.id,r.employeeId,r.month,legacyIssues(r,payroll.legacy,payroll.employees).join('；')||'舊制保存值，狀態未知',...amountFields.map(k=>(r as any)[k]??'缺少')]));
-          const slipsSheet=workbook.addWorksheet('逐單狀態');slipsSheet.addRow(['單號','員工','計薪起日','計薪迄日','狀態','版本',...amountFields.map(k=>labels[k])]);
-          const auditSlips=[...payroll.slips.filter(r=>r.month===selectedYear+'-'+selectedMonth),...monthlyRows.filter(r=>r.slip?.revision===0).map(r=>r.slip!)];
-          auditSlips.forEach(r=>slipsSheet.addRow([r.id,r.employee.name,r.periodStart,r.periodEnd,r.revision===0?'固定薪資自動帶入（未保存／未寄送）':r.status==='draft'&&monthlyRows.some(row=>row.slip?.id===r.id&&!row.excluded)?'已保存（既有草稿）':payrollStatus[r.status],r.revision,...amountFields.map(k=>r.amounts[k])]));
           const buffer = await workbook.xlsx.writeBuffer();
           const blob = new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
           saveAs(blob, `${selectedClient.name}_薪資總表_${selectedYear}${selectedMonth}.xlsx`);
