@@ -244,6 +244,12 @@ export const PayrollView: React.FC<PayrollViewProps> = ({ clients }) => {
                   insHasLabor = matched.hasLaborIns ?? insHasLabor;
                   insHasHealth = matched.hasHealthIns ?? insHasHealth;
               }
+              // 薪資單存檔時投保級距為 0（之後才在員工頁補填）：改用該單對應的同一筆待遇目前的級距；勞健勾選仍依薪資單
+              if (emp.slip && !insBracket) {
+                  const source = payroll.employees.find(e => e.id === emp.sourceEmployeeId);
+                  const record = source?.compensationHistory?.find(c => c.id === emp.slip!.basis.compensationId);
+                  if (record?.insuranceBracket) insBracket = record.insuranceBracket;
+              }
               let insStr = "";
               if (insBracket) {
                   const types = [];

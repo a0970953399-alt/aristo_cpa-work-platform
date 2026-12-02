@@ -135,6 +135,13 @@
 - 修正：`PayrollView.tsx` 的 `handleExportEmployerExcel` 在填完合計列後，依第 7–16 欄實際金額位數加寬欄位；只加寬、不縮小範本欄寬，內容與數字格式不變。
 - 驗證：模擬資料（含七位數合計）匯出後以 Excel 讀回，全部金額格正常顯示、無「####」；根目錄 `npm.cmd run build` 通過。2026-12-01 使用者在正式環境匯出後確認問題已解決（備註欄、分頁、「####」）。`tests/payroll-layout.test.cjs` 因本機無 Playwright 未執行。只需部署前端，Functions 與 Rules 無變更。
 
+## 薪資總表 Excel「投保狀況」空白修正（2026-12-02，尚未推送與部署）
+
+- 現象：11 月總表麥瑋倫、王子瑄、藍曼蘋的投保狀況空白。2026-12-02 以 Firebase 主控台唯讀核對：三人的 11 月薪資單在 12/01 15:16–15:19 存檔，`basis.insuranceBracket` 都是 0；麥瑋倫（33,000）與王子瑄（11,100）的級距是 12/02 14:44 才在員工頁補填，14:46 匯出時單上仍是 0。藍曼蘋員工資料級距仍為 0（待使用者補填）。正式資料未修改。
+- 原因：已存檔的薪資單列在 `payrollRows.ts` 帶 `compensationHistory: []`，Excel 只讀單上的存檔級距；級距不參與金額計算，也沒有存檔檢查，所以金額正確、只有這欄空白。
+- 修正（使用者選定範圍）：`handleExportEmployerExcel` 只在「已存檔薪資單且單上級距為 0」時，改用該單 `basis.compensationId` 對應的同一筆待遇目前的級距；勞健勾選仍依薪資單。單上級距非 0 的照舊，不會帶入較新的待遇；薪資單、金額、月表、年度帳冊都不變。副作用：之後若修改某筆待遇的級距，引用該筆且單上為 0 的舊月份 Excel 會顯示新值。
+- 驗證：以正式資料形狀的模擬案例驗證六種情況（補填、仍為 0、單上有值不變、舊待遇不被新待遇覆蓋、未投保留白）全數通過；`npm.cmd run build` 通過；`tsc --noEmit` 對修改行無錯誤（僅既有 `vite.config.d.ts` TS6305 設定訊息）。未在正式環境重新匯出。只需部署前端。
+
 ## 相關檔案
 
 `functions/src/payrollDomain.ts`、`functions/src/payroll.ts`、`usePayrollPresentation.ts`、`PayrollView.tsx`、`payrollDisplay.ts`、`tests/payroll-display.test.cjs`、`tests/payroll-regression.test.cjs`、`tests/payroll-workflow-ui.test.cjs`、`tests/payroll-fixes-ui.test.cjs`、`tests/payroll-layout.test.cjs`、`tests/README.md`。Firestore Rules 與既有資料未修改。
