@@ -51,8 +51,23 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
         setError('這個 Gmail 已綁定其他人員，請聯絡主管。');
       } else if (code.includes('failed-precondition')) {
         setError('此人員已綁定其他 Gmail，請聯絡主管。');
+      } else if (code.includes('popup-blocked')) {
+        setError('瀏覽器擋住了 Google 登入視窗，請允許此網站的彈出式視窗後再試。');
+      } else if (code.includes('cancelled-popup-request')) {
+        setError('已有另一個 Google 登入視窗，請關閉後重新操作。');
+      } else if (code.includes('unauthorized-domain')) {
+        setError('這個網址不能使用 Google 登入，請改用平台的正式網址。');
+      } else if (code.includes('web-storage-unsupported') || code.includes('operation-not-supported-in-this-environment')) {
+        setError('這個瀏覽器不支援 Google 登入，請改用 Chrome、Edge 或 Safari 開啟，並允許 Cookie。');
+      } else if (code.includes('network-request-failed') || code.includes('unavailable') || code.includes('deadline-exceeded')) {
+        setError('連線失敗，請檢查網路後再試。');
+      } else if (code.includes('user-disabled') || code.includes('permission-denied')) {
+        setError('此帳號已停用，請聯絡主管。');
+      } else if (code.includes('not-found')) {
+        setError('找不到這位平台人員，請重新整理頁面或聯絡主管。');
       } else {
-        setError('Google 登入或綁定失敗，請稍後再試。');
+        console.error('Google login failed:', loginError);
+        setError(`Google 登入或綁定失敗，請稍後再試。${code ? `（錯誤代碼：${code}）` : ''}`);
       }
     } finally {
       setIsGoogleLoading(false);
@@ -83,19 +98,19 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
       onClick={() => handleUserClick(user)}
       className="group cursor-pointer flex flex-col items-center"
     >
-      <div className="w-32 h-32 md:w-40 md:h-40 rounded-full bg-white border-4 border-white shadow-md flex items-center justify-center overflow-hidden transition-all duration-300 group-hover:scale-110 group-hover:border-blue-500 group-hover:shadow-2xl">
+      <div className="w-24 h-24 md:w-40 md:h-40 rounded-full bg-white border-4 border-white shadow-md flex items-center justify-center overflow-hidden transition-all duration-300 group-hover:scale-110 group-hover:border-blue-500 group-hover:shadow-2xl">
         {renderAvatar(user.avatar)}
       </div>
-      <span className="mt-5 text-xl font-bold text-gray-600 group-hover:text-blue-600 transition-colors">
+      <span className="mt-3 md:mt-5 text-base md:text-xl font-bold text-gray-600 group-hover:text-blue-600 transition-colors">
         {user.name}
       </span>
     </div>
   );
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 px-4 select-none">
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 px-4 py-4 select-none">
       <div className="max-w-6xl w-full">
-        <div className="text-center mb-16">
+        <div className="text-center mb-8 md:mb-10">
             <h1 className="text-3xl md:text-5xl font-black text-gray-800 mb-6 tracking-tight">
               誰正在使用系統？
             </h1>
@@ -105,7 +120,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
                 <span className="text-blue-600 font-bold font-mono text-xl">{timeStr}</span>
             </div>
         </div>
-        <div className="flex flex-nowrap justify-center gap-10">
+        <div className="flex flex-wrap justify-center gap-x-6 gap-y-6 md:gap-x-10">
           {users.map(renderUserCard)}
         </div>
       </div>
