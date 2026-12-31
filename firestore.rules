@@ -154,9 +154,8 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // TRANSITION: older login pages still read this before Google auth. Once everyone has the
-      // loginProfiles version, change the next line to: allow read: if isActiveUser();
-      allow read: if true;
+      // Contains private fields. The login screen reads loginProfiles instead; do not make this public.
+      allow read: if isActiveUser();
       // Sensitive Google fields are protected from direct frontend writes.
       allow create, delete: if isPrivileged();
       allow update: if signedIn() && changedOnly([]);
