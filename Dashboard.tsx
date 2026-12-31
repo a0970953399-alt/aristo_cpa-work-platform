@@ -87,10 +87,9 @@ interface DashboardProps {
   currentUser: User;
   onLogout: () => void;
   users: User[];
-  onUserUpdate: () => void;
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ currentUser, onLogout, users, onUserUpdate }) => {
+const Dashboard: React.FC<DashboardProps> = ({ currentUser, onLogout, users }) => {
   // --- Global State ---
   const [currentYear, setCurrentYear] = useState<string>(DEFAULT_YEAR);
   const [activeTab, setActiveTab] = useState<TabCategory>(TabCategory.ACCOUNTING);
@@ -887,9 +886,9 @@ const Dashboard: React.FC<DashboardProps> = ({ currentUser, onLogout, users, onU
   };
 
   // User Mgmt
-  const handleAddUser = () => { if (!newUserName.trim()) return; const newUser: User = { id: Date.now().toString(), name: newUserName.trim(), role: newUserRole, avatar: `https://api.dicebear.com/9.x/micah/svg?seed=${newUserName}&backgroundColor=c0aede&radius=50`, isActive: true }; const currentUsers = TaskService.getUsers(); const updatedUsers = [...currentUsers, newUser]; TaskService.saveUsers(updatedUsers); onUserUpdate(); setNewUserName(''); };
+  const handleAddUser = () => { if (!newUserName.trim()) return; const newUser: User = { id: Date.now().toString(), name: newUserName.trim(), role: newUserRole, avatar: `https://api.dicebear.com/9.x/micah/svg?seed=${newUserName}&backgroundColor=c0aede&radius=50`, isActive: true }; TaskService.saveUsers([...users, newUser]); setNewUserName(''); };
   const handleDeleteUserClick = (user: User) => { setUserToDelete(user); setIsUserDeleteModalOpen(true); };
-  const handleConfirmDeleteUser = () => { if (!userToDelete) return; const currentUsers = TaskService.getUsers(); const updatedUsers = currentUsers.filter(u => u.id !== userToDelete.id); TaskService.saveUsers(updatedUsers); onUserUpdate(); setIsUserDeleteModalOpen(false); setUserToDelete(null); };
+  const handleConfirmDeleteUser = () => { if (!userToDelete) return; TaskService.saveUsers(users.filter(u => u.id !== userToDelete.id)); setIsUserDeleteModalOpen(false); setUserToDelete(null); };
   const handleToggleUserActive = async (user: User) => {
     try {
       await TaskService.updateUserActive(String(user.id), user.isActive === false);
@@ -1001,7 +1000,6 @@ const Dashboard: React.FC<DashboardProps> = ({ currentUser, onLogout, users, onU
     try {
       await GoogleIntegrationService.unlinkOwnGoogleAccount();
       setCalendarStatus({ connected: false });
-      onUserUpdate();
       alert('Google 帳號綁定已解除，請重新登入。');
       onLogout();
     } catch (error) {

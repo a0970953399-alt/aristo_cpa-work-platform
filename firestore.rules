@@ -154,15 +154,28 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // The login screen still needs the staff list to let users choose their profile before Google auth.
-      // Sensitive Google fields are protected from direct frontend writes.
+      // TRANSITION: older login pages still read this before Google auth. Once everyone has the
+      // loginProfiles version, change the next line to: allow read: if isActiveUser();
       allow read: if true;
+      // Sensitive Google fields are protected from direct frontend writes.
       allow create, delete: if isPrivileged();
       allow update: if signedIn() && changedOnly([]);
       allow update: if isPrivileged() && safeUserGoogleFields();
       allow update: if isSelfUser(userId)
         && safeUserGoogleFields()
         && changedOnly(['avatar', 'shiftColorHue']);
+    }
+
+    match /loginProfiles/{userId} {
+      // Public names and avatars for the login screen, written only by Cloud Functions.
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /googleUserProfiles/{uid} {
+      // Lets a signed-in person see when their own binding is approved or their account is disabled.
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
     }
 
     match /tasks/{taskId} {

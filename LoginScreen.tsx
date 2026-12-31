@@ -1,12 +1,12 @@
 
 import React, { useState, useEffect } from 'react';
-import type { User } from './types';
+import type { LoginProfile, User } from './types';
 import { GoogleIntegrationService } from './googleIntegrationService';
 
 interface LoginScreenProps {
   onLogin: (user: User) => void;
   onGoogleLoginIntent: (userId: string | null) => void;
-  users: User[];
+  users: LoginProfile[];
 }
 
 // Ad blockers can replace window.open, or make reading it throw; Google sign-in needs it to open its popup.
@@ -19,7 +19,7 @@ const isWindowOpenBroken = () => {
 };
 
 const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent, users }) => {
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [selectedUser, setSelectedUser] = useState<LoginProfile | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -30,7 +30,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
     return () => clearInterval(timer);
   }, []);
 
-  const handleUserClick = (user: User) => {
+  const handleUserClick = (user: LoginProfile) => {
     setSelectedUser(user);
     setError('');
     setNotice('');
@@ -43,7 +43,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
     setNotice('');
     onGoogleLoginIntent(selectedUser.id);
     try {
-      const result = await GoogleIntegrationService.requestAccountBinding(selectedUser.id, selectedUser.googleUid);
+      const result = await GoogleIntegrationService.requestAccountBinding(selectedUser.id);
       if (result.status === 'linked' && result.profile) {
         onGoogleLoginIntent(null);
         onLogin(result.profile);
@@ -54,12 +54,10 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
       const code = typeof loginError === 'object' && loginError && 'code' in loginError ? String(loginError.code) : '';
       if (code.includes('popup-closed-by-user')) {
         setError('Google 登入視窗已關閉，請重新操作。');
-      } else if (code.includes('account-mismatch')) {
+      } else if (code.includes('failed-precondition')) {
         setError(`目前選擇的 Google 帳號不是「${selectedUser.name}」已綁定的帳號，請重新選擇。`);
       } else if (code.includes('already-exists')) {
         setError('這個 Gmail 已綁定其他人員，請聯絡主管。');
-      } else if (code.includes('failed-precondition')) {
-        setError('此人員已綁定其他 Gmail，請聯絡主管。');
       } else if (code.includes('popup-blocked')) {
         setError('瀏覽器擋住了 Google 登入視窗，請允許此網站的彈出式視窗後再試。');
       } else if (code.includes('cancelled-popup-request')) {
@@ -108,7 +106,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
   const timeStr = currentTime.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 
 
-  const renderUserCard = (user: User) => (
+  const renderUserCard = (user: LoginProfile) => (
     <div
       key={user.id}
       onClick={() => handleUserClick(user)}
@@ -164,7 +162,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
               disabled={isGoogleLoading}
               className="w-full py-3.5 bg-white hover:bg-gray-50 text-gray-700 font-bold rounded-xl transition-colors border border-gray-300 shadow-sm disabled:opacity-50"
             >
-              {isGoogleLoading ? '正在連接 Google...' : selectedUser.googleUid ? '使用 Google 帳號登入' : '使用 Google 帳號並申請綁定'}
+              {isGoogleLoading ? '正在連接 Google...' : selectedUser.isLinked ? '使用 Google 帳號登入' : '使用 Google 帳號並申請綁定'}
             </button>
             {notice && <p className="mt-3 text-green-700 bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-center font-bold">{notice}</p>}
             {error && <p className="mt-3 text-red-500 text-sm text-center font-bold break-words select-text">{error}</p>}

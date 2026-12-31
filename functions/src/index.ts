@@ -24,6 +24,7 @@ setGlobalOptions({ region: REGION, maxInstances: 10 });
 type PlatformUser = {
   id?: string;
   name: string;
+  avatar?: string;
   role: 'boss' | 'supervisor' | 'intern' | 'trainee';
   isActive?: boolean;
   permissions?: PlatformPermissions;
@@ -140,6 +141,26 @@ const syncGoogleUserProfile = async (userId: string, previousProfile?: PlatformU
     if (!latest || !currentUid || latest.isActive === false) return;
     const payload = getGoogleUserProfilePayload(userId, latest);
     transaction.set(db.collection('googleUserProfiles').doc(currentUid), payload, { mergeFields: Object.keys(payload) });
+  });
+};
+
+// Everything in loginProfiles is readable without signing in, so only list what the login screen shows.
+const getLoginProfilePayload = (profile: PlatformUser) => ({
+  name: String(profile.name || ''),
+  avatar: String(profile.avatar || ''),
+  isLinked: Boolean(profile.googleUid),
+});
+
+const syncLoginProfile = async (userId: string) => {
+  await db.runTransaction(async transaction => {
+    const source = await transaction.get(db.collection('users').doc(userId));
+    const latest = source.exists ? source.data() as PlatformUser : null;
+    const loginProfileRef = db.collection('loginProfiles').doc(userId);
+    if (!latest || latest.isActive === false) {
+      transaction.delete(loginProfileRef);
+      return;
+    }
+    transaction.set(loginProfileRef, getLoginProfilePayload(latest));
   });
 };
 
@@ -316,6 +337,11 @@ export const rebuildGoogleUserProfiles = onCall(async request => {
     synced += 1;
   }
 
+  // Includes ids that only remain in loginProfiles, so people who no longer exist are removed too.
+  const loginProfiles = await db.collection('loginProfiles').get();
+  const userIds = new Set([...snapshot.docs, ...loginProfiles.docs].map(document => document.id));
+  for (const userId of userIds) await syncLoginProfile(userId);
+
   return { synced, removed };
 });
 
@@ -346,6 +372,13 @@ export const syncGoogleUserProfileOnUserWrite = onDocumentWritten(
       : null;
 
     await syncGoogleUserProfile(userId, before || after);
+  },
+);
+
+export const syncLoginProfileOnUserWrite = onDocumentWritten(
+  'users/{userId}',
+  async event => {
+    await syncLoginProfile(String(event.params.userId));
   },
 );
 

@@ -68,6 +68,24 @@ test('rebind cleans old uid and derives new profile from latest source',async()=
   const s=profileSetup({...user,googleUid:'new'},{uid:{userId:'employee'}});await s.syncGoogleUserProfile('employee',user);assert.equal(s.profileDocs.uid,undefined);assert.equal(s.profileDocs.new.userId,'employee');
 });
 
+const loginBackend=extract('functions/src/index.ts',['getLoginProfilePayload','syncLoginProfile']);
+function loginSetup(source){
+  const writes=[];
+  const context={db:{collection:collection=>({doc:id=>({collection,id})}),runTransaction:async fn=>fn({get:async()=>({exists:!!source,data:()=>source}),set:(r,data)=>writes.push({kind:'set',r,data}),delete:r=>writes.push({kind:'delete',r})})}};
+  vm.runInNewContext(loginBackend,context);return {...context.subject,writes};
+}
+test('public login profile contains only name, avatar and linked state',async()=>{
+  const s=loginSetup({...user,avatar:'face',googleEmail:'private',googleDisplayName:'private',pin:'0000'});await s.syncLoginProfile('employee');
+  assert.equal(s.writes.length,1);assert.equal(s.writes[0].r.collection,'loginProfiles');assert.equal(s.writes[0].r.id,'employee');
+  assert.equal(JSON.stringify(s.writes[0].data),JSON.stringify({name:'Test',avatar:'face',isLinked:true}));
+});
+test('old records without avatar or binding still produce a login profile',async()=>{
+  const s=loginSetup({name:'Test',role:'intern'});await s.syncLoginProfile('employee');assert.equal(JSON.stringify(s.writes[0].data),JSON.stringify({name:'Test',avatar:'',isLinked:false}));
+});
+test('disabled and deleted staff are removed from the public login list',async()=>{
+  for(const source of [{...user,isActive:false},null]){const s=loginSetup(source);await s.syncLoginProfile('employee');assert.deepEqual(s.writes.map(w=>w.kind),['delete']);}
+});
+
 const handlerScript=extract('Dashboard.tsx',['handleToggleUserPermission']);
 function handlerSetup(write,options={}){
   const errors=[],calls=[];
@@ -88,11 +106,11 @@ test('offline and non-manager requests do not write',async()=>{
 const serviceSource=fs.readFileSync('taskService.ts','utf8');
 const serviceAst=ts.createSourceFile('taskService.ts',serviceSource,ts.ScriptTarget.Latest,true);
 const serviceMethods=[];
-function methods(node){if(ts.isMethodDeclaration(node)&&['updateUserPermission','updateUserAvatar','updateUserActive','saveUsers','syncUsersFromCloud','subscribeUsers'].includes(node.name.getText(serviceAst)))serviceMethods.push(node.getText(serviceAst));ts.forEachChild(node,methods);}methods(serviceAst);
+function methods(node){if(ts.isMethodDeclaration(node)&&['updateUserPermission','updateUserAvatar','updateUserActive','saveUsers','subscribeUsers'].includes(node.name.getText(serviceAst)))serviceMethods.push(node.getText(serviceAst));ts.forEachChild(node,methods);}methods(serviceAst);
 const serviceScript=ts.transpileModule('globalThis.service={'+serviceMethods.join(',')+'}',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 function serviceSetup(options={}){
  const writes=[],cache=[];let callback;
- const context={db:{},doc:(_,c,id)=>({c,id}),updateDoc:async(r,p)=>writes.push({r,p}),runTransaction:async(_,fn)=>fn({get:async()=>({exists:()=>options.exists!==false,data:()=>({role:'intern'})}),set:(r,p)=>writes.push({r,p}),update:(r,p)=>writes.push({r,p})}),mergeUsersWithDefaults:x=>options.color?x.map(u=>({...u,shiftColorHue:170})):x,localStorage:{setItem:(...a)=>cache.push(a)},USERS_STORAGE_KEY:'test',collection:()=>({}),getDocs:async()=>({docs:[]}),subscribeCollection:(_,mapper,cb)=>{callback=cb;return()=>{};}};
+ const context={db:{},doc:(_,c,id)=>({c,id}),updateDoc:async(r,p)=>writes.push({r,p}),runTransaction:async(_,fn)=>fn({get:async()=>({exists:()=>options.exists!==false,data:()=>({role:'intern'})}),set:(r,p)=>writes.push({r,p}),update:(r,p)=>writes.push({r,p})}),mergeUsersWithDefaults:x=>options.color?x.map(u=>({...u,shiftColorHue:170})):x,localStorage:{setItem:(...a)=>cache.push(a)},collection:()=>({}),getDocs:async()=>({docs:[]}),subscribeCollection:(_,mapper,cb)=>{callback=cb;return()=>{};}};
  vm.runInNewContext(serviceScript,context);return {service:context.service,writes,cache,emit:x=>callback(x)};
 }
 test('permission, avatar and active changes write only intended field of one user',async()=>{
@@ -102,7 +120,7 @@ test('permission, avatar and active changes write only intended field of one use
 test('legacy list save cannot replay permissions or Google bindings',async()=>{
  const s=serviceSetup({exists:false});await s.service.saveUsers([{id:'employee',name:'Test',role:'intern',permissions:{payroll:true},googleUid:'stale',googleEmail:'stale',googleDisplayName:'stale'}]);assert.equal(s.writes.length,1);assert.equal(s.writes[0].p.permissions,undefined);assert.equal(s.writes[0].p.googleUid,undefined);
 });
-test('directory refresh performs no writes',async()=>{const s=serviceSetup();await s.service.syncUsersFromCloud();assert.equal(s.writes.length,0);});
+test('the full staff list is never kept in browser storage',async()=>{const s=serviceSetup();s.service.subscribeUsers(()=>{},()=>{});s.emit([{id:'employee',role:'intern',googleEmail:'private'}]);await s.service.saveUsers([{id:'employee',name:'Test',role:'intern'}]);assert.equal(s.cache.length,0);});
 test('color maintenance never writes cached permission or binding fields',async()=>{
  const s=serviceSetup({color:true});s.service.subscribeUsers(()=>{},()=>{});s.emit([{id:'employee',role:'intern',permissions:{payroll:true},googleUid:'stale'}]);await new Promise(r=>setImmediate(r));assert.equal(s.writes.length,1);assert.equal(s.writes[0].p.shiftColorHue,170);assert.ok(s.writes.every(x=>!('permissions'in x.p)&&!('googleUid'in x.p)));
 });

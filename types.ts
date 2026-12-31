@@ -30,6 +30,14 @@ export interface User {
   googleDisplayName?: string;
 }
 
+/** The only staff data available before signing in. */
+export interface LoginProfile {
+  id: string;
+  name: string;
+  avatar: string;
+  isLinked: boolean;
+}
+
 export interface GoogleUserProfile {
   userId: string;
   name: string;

@@ -3,7 +3,7 @@ import { functions as payrollFunctions } from './firebase';
 import { TabCategory } from './types';
 import type {
   ClientTask, TaskStatusType, HistoryEntry, ClientProfile, User, CalendarEvent, Client,
-  CheckInRecord, Message, MailRecord, CashRecord, Instruction
+  CheckInRecord, Message, MailRecord, CashRecord, Instruction, LoginProfile, GoogleUserProfile
 } from './types';
 import { DEFAULT_YEAR, USERS as DEFAULT_USERS } from './constants';
 import { StockClientConfig, StockTarget, StockTransaction } from './types';
@@ -13,7 +13,9 @@ import { db } from './firebase';
 import { collection, getDocs, doc, setDoc, updateDoc, deleteDoc, deleteField, getDoc, onSnapshot, query, where, orderBy, limit, runTransaction, writeBatch } from "firebase/firestore";
 import type { DocumentData, QueryConstraint, QueryDocumentSnapshot, Unsubscribe } from "firebase/firestore";
 
-const USERS_STORAGE_KEY = 'shuoye_users_v1';
+const LOGIN_PROFILES_STORAGE_KEY = 'shuoye_login_profiles_v1';
+// Earlier versions kept the full staff list, including Gmail addresses, on every computer.
+const LEGACY_USERS_STORAGE_KEY = 'shuoye_users_v1';
 
 type RealtimeErrorHandler = (error: Error) => void;
 
@@ -47,6 +49,22 @@ const mergeUsersWithDefaults = (sourceUsers: User[]): User[] => {
         .sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }));
 
     return assignUniqueInternShiftColors([...defaultUsers, ...additionalUsers]);
+};
+
+const toLoginProfile = (id: string, data: DocumentData): LoginProfile => ({
+    id: String(id),
+    name: String(data.name || ''),
+    avatar: String(data.avatar || ''),
+    isLinked: data.isLinked === true
+});
+
+const sortLoginProfiles = (profiles: LoginProfile[]): LoginProfile[] => {
+    const defaultOrder = (id: string) => {
+        const index = DEFAULT_USERS.findIndex(user => String(user.id) === id);
+        return index === -1 ? DEFAULT_USERS.length : index;
+    };
+    return [...profiles].sort((a, b) =>
+        defaultOrder(a.id) - defaultOrder(b.id) || a.id.localeCompare(b.id, undefined, { numeric: true }));
 };
 
 const getMatrixTaskId = (clientId: string | number, year: string, category: string, workItem: string): string =>
@@ -121,17 +139,41 @@ export const TaskService = {
   // ==========================================
   // 👤 使用者名單與頭貼管理 (混合雲端同步版)
   // ==========================================
-  getUsers: (): User[] => {
-      // 1. 維持瞬間讀取本機快取，確保登入畫面秒開不白屏
-      const cached = localStorage.getItem(USERS_STORAGE_KEY);
-      if (cached) {
-          const users = mergeUsersWithDefaults(JSON.parse(cached) as User[]);
-          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-          return users;
+  // 登入畫面用的公開名單：先讀本機快取，確保秒開不白屏
+  getLoginProfiles(): LoginProfile[] {
+      try {
+          localStorage.removeItem(LEGACY_USERS_STORAGE_KEY);
+          const cached = JSON.parse(localStorage.getItem(LOGIN_PROFILES_STORAGE_KEY) || 'null');
+          if (Array.isArray(cached) && cached.length > 0) return cached.map(item => toLoginProfile(item.id, item));
+      } catch (error) {
+          console.error('Login profile cache is unavailable:', error);
       }
-      const users = mergeUsersWithDefaults(DEFAULT_USERS);
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
-      return users;
+      return DEFAULT_USERS.map(user => toLoginProfile(user.id, user));
+  },
+
+  subscribeLoginProfiles(onChanged: (items: LoginProfile[]) => void, onError: RealtimeErrorHandler): Unsubscribe {
+      return subscribeCollection("loginProfiles", d => toLoginProfile(d.id, d.data()), items => {
+          // An empty list means it is offline or not built yet; keep showing the previous names.
+          if (items.length === 0) return;
+          const profiles = sortLoginProfiles(items);
+          onChanged(profiles);
+          try {
+              localStorage.setItem(LOGIN_PROFILES_STORAGE_KEY, JSON.stringify(profiles));
+          } catch (error) {
+              console.error('Login profile cache could not be saved:', error);
+          }
+      }, onError);
+  },
+
+  // confirmed is false when "missing" only means the server has not been reached yet.
+  subscribeOwnGoogleProfile(
+      googleUid: string,
+      onChanged: (profile: GoogleUserProfile | null, confirmed: boolean) => void,
+      onError: RealtimeErrorHandler
+  ): Unsubscribe {
+      return onSnapshot(doc(db, "googleUserProfiles", googleUid), snapshot => {
+          onChanged(snapshot.exists() ? snapshot.data() as GoogleUserProfile : null, !snapshot.metadata.fromCache);
+      }, onError);
   },
 
   async updateUserPermission(userId: string, permission: keyof import('./types').PlatformPermissions, enabled: boolean): Promise<void> {
@@ -156,14 +198,6 @@ export const TaskService = {
               if (!snapshot.exists()) transaction.set(ref, profile);
           });
       }
-      await this.syncUsersFromCloud();
-  },
-
-  async syncUsersFromCloud(): Promise<void> {
-      const snapshot = await getDocs(collection(db, "users"));
-      const cloudUsers = snapshot.docs.map(d => ({ ...d.data(), id: d.id } as User));
-      // Reading the directory must not write an older snapshot back to Firestore.
-      localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(mergeUsersWithDefaults(cloudUsers)));
   },
 
   // ==========================================
@@ -192,7 +226,6 @@ export const TaskService = {
           d => ({ ...d.data(), id: d.id } as User),
           cloudUsers => {
               const finalUsers = mergeUsersWithDefaults(cloudUsers);
-              localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(finalUsers));
               onChanged(finalUsers);
 
               const cloudUsersById = new Map(cloudUsers.map(user => [String(user.id), user]));

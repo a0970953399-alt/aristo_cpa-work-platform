@@ -18,9 +18,6 @@ type BindingResult = {
 
 const ensurePersistence = () => setPersistence(auth, browserLocalPersistence);
 
-const createAuthError = (code: string, message: string) =>
-  Object.assign(new Error(message), { code });
-
 export const GoogleIntegrationService = {
   observeAuth(callback: (user: FirebaseUser | null) => void) {
     return onAuthStateChanged(auth, callback);
@@ -30,23 +27,15 @@ export const GoogleIntegrationService = {
     return auth.currentUser;
   },
 
-  async requestAccountBinding(profileId: string, expectedGoogleUid?: string): Promise<BindingResult> {
+  async requestAccountBinding(profileId: string): Promise<BindingResult> {
     await ensurePersistence();
 
-    if (auth.currentUser && auth.currentUser.uid !== expectedGoogleUid) {
-      await signOut(auth);
-    }
-
-    if (!auth.currentUser) {
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-      await signInWithPopup(auth, provider);
-    }
-
-    if (expectedGoogleUid && auth.currentUser?.uid !== expectedGoogleUid) {
-      await signOut(auth);
-      throw createAuthError('auth/account-mismatch', '目前選擇的 Google 帳號與平台人員不符');
-    }
+    // Always choose the account again, so a shared computer never reuses the previous person's.
+    // The server rejects an account that does not match the chosen staff member.
+    if (auth.currentUser) await signOut(auth);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    await signInWithPopup(auth, provider);
 
     try {
       const requestBinding = httpsCallable<{ profileId: string }, BindingResult>(functions, 'requestAccountBinding');

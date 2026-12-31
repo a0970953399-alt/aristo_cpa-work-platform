@@ -96,3 +96,15 @@ node --test tests/payroll-rows.test.cjs
 ```
 
 Covers the shared month rows in `payrollRows.ts`: new hires, leavers, rehires, mid-month pay changes, supplements, old records, missing pay data, and that totals equal the counted rows. Uses synthetic data only.
+
+# Login flow and staff directory
+
+```powershell
+node tests/login-flow-ui.test.cjs
+node tests/run-permission-rules.cjs
+```
+
+The browser suite needs the same Playwright setup as the payroll suites. It runs the real App, session hook,
+login screen and data layer with synthetic Firebase substitutes: sign-in per role, reload, wrong account,
+shared computers, binding approval, disabled accounts and connection loss. The dashboard itself is stubbed.
+The rules runner checks both the current rules and the closed version of the `users` transition line.

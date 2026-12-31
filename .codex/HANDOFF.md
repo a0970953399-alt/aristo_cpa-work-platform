@@ -155,6 +155,17 @@
 - 待討論（未修改）：人員資料的讀取權限需要收緊，細節與計畫由使用者保管，不寫在這裡。
 - 儲存庫目前是公開的：交接文件不可寫入姓名、級距、薪資金額、離職日等個資。使用者預計改成私人；改之前要先統一每台電腦的 Git 署名信箱（須對應使用者的 GitHub 帳號），否則 Vercel Hobby 可能不部署該提交。
 
+## 登入名單與人員資料分離（2026-12-31，後端第 1、2 項已部署；前端隨本提交推送，待真實帳號試登入）
+
+- 內容：新增 `loginProfiles`（只有姓名、頭像、是否已綁定），由新的 `syncLoginProfileOnUserWrite` 維護；登入前只讀這份，登入後才讀 `users`。登入狀態集中在 `useStaffSession.ts`；瀏覽器不再存完整人員資料，並會清掉舊快取。選錯 Google 帳號改由伺服器判斷。
+- 部署順序不可對調，**也不可先推 `main`**（推送會自動部署前端；名單未建立時登入頁只會剩內建的 5 人）：
+  1. ［已完成 2026-12-31］部署 Firestore Rules（過渡版）與 Functions `syncLoginProfileOnUserWrite`、`rebuildGoogleUserProfiles`。
+  2. ［已完成 2026-12-31］建立並核對 `loginProfiles`：8 筆與來源一致，只含三個公開欄位，未登入不能寫入。
+  3. ［前端隨本提交推送 2026-12-31；試登入待完成］推送前端，請大家重新整理並試登入。
+  4. ［待使用者同意］依 `firestore.rules` 的 TRANSITION 註解改那一行，再部署 Rules。
+  5. 清除 `users` 已不使用的舊欄位（不可復原，須再經使用者同意）。
+- 驗證：`login-flow-ui` 17 種情境、單元測試 156/156、權限規則（過渡版與最終版）、打卡與薪資規則、`payroll-workflow-ui`、`payroll-ui`、兩項建置都通過。未用真實帳號登入，也未在正式環境測試。
+
 ## 相關檔案
 
 `functions/src/payrollDomain.ts`、`functions/src/payroll.ts`、`usePayrollPresentation.ts`、`PayrollView.tsx`、`payrollDisplay.ts`、`tests/payroll-display.test.cjs`、`tests/payroll-regression.test.cjs`、`tests/payroll-workflow-ui.test.cjs`、`tests/payroll-fixes-ui.test.cjs`、`tests/payroll-layout.test.cjs`、`tests/README.md`。Firestore Rules 與既有資料未修改。
