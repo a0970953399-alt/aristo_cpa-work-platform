@@ -9,6 +9,15 @@ interface LoginScreenProps {
   users: User[];
 }
 
+// Ad blockers can replace window.open, or make reading it throw; Google sign-in needs it to open its popup.
+const isWindowOpenBroken = () => {
+  try {
+    return typeof window.open !== 'function';
+  } catch {
+    return true;
+  }
+};
+
 const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent, users }) => {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [error, setError] = useState('');
@@ -65,9 +74,16 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
         setError('此帳號已停用，請聯絡主管。');
       } else if (code.includes('not-found')) {
         setError('找不到這位平台人員，請重新整理頁面或聯絡主管。');
+      } else if (isWindowOpenBroken()) {
+        console.error('Google login failed:', loginError);
+        setError('擋廣告工具擋住了 Google 登入，請對本網站關閉後重新整理，或改用無痕視窗。');
       } else {
         console.error('Google login failed:', loginError);
-        setError(`Google 登入或綁定失敗，請稍後再試。${code ? `（錯誤代碼：${code}）` : ''}`);
+        // Firebase codes look like auth/xxx; anything else only makes sense with its name and message.
+        const detail = code.includes('/')
+          ? `錯誤代碼：${code}`
+          : `錯誤內容：${(loginError instanceof Error ? `${loginError.name}: ${loginError.message}` : String(loginError)).slice(0, 200)}`;
+        setError(`Google 登入或綁定失敗，請截圖給管理者。（${detail}）`);
       }
     } finally {
       setIsGoogleLoading(false);
@@ -151,7 +167,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onGoogleLoginIntent,
               {isGoogleLoading ? '正在連接 Google...' : selectedUser.googleUid ? '使用 Google 帳號登入' : '使用 Google 帳號並申請綁定'}
             </button>
             {notice && <p className="mt-3 text-green-700 bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-center font-bold">{notice}</p>}
-            {error && <p className="mt-3 text-red-500 text-sm text-center font-bold">{error}</p>}
+            {error && <p className="mt-3 text-red-500 text-sm text-center font-bold break-words select-text">{error}</p>}
           </div>
         </div>
       )}

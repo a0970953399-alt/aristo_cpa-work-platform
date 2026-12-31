@@ -150,6 +150,9 @@
 - 唯讀核對：正式站、Google 登入設定、授權網域與 `requestAccountBinding` 正常。最新加入的人員尚未綁定 Google，需自行送出申請並由主管在人員管理視窗核准。
 - 驗證：本機頁面在 1920、1366、1280、768、375、320 寬度下 8 人都完整可見、無橫向捲動；以模擬錯誤確認各訊息與按鈕復原；`npm.cmd run build`、`permission-regression` 與 `attendance-handlers`（25/25）通過。未以真實 Google 帳號登入。
 - 部署：Vercel Production 8979071922 回報 success，正式站 `index-0Pryb9gq.js` 已包含新訊息。Functions 與 Rules 無變更，不需部署。
+- 登入失敗根因（2026-12-31 使用者確認）：使用者 Edge 的 Adblock Plus 改壞 `window.open`，錯誤為 `TypeError: window.open is not a function`，Google 視窗開不出來；無痕視窗可登入。處理方式是在 Adblock Plus 對平台網站關閉封鎖。帳號、綁定與伺服器都正常。
+- 後續修改（`LoginScreen.tsx`，尚未提交、推送與部署）：`window.open` 不能用時提示關閉擋廣告工具或改用無痕視窗；其他未知錯誤直接顯示錯誤代碼或內容（最多 200 字）供截圖回報。驗證：本機把 `window.open` 改壞後走真實登入流程，重現相同錯誤並顯示新提示；其他錯誤訊息不受影響；建置與回歸 25/25 通過。只需部署前端。
+- 待討論（未修改）：`users` 不用登入即可讀取，內含 Gmail 與已停用的舊 `pin` 欄位；登入頁需要名單，收緊前要先規劃公開欄位。
 
 ## 相關檔案
 
